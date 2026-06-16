@@ -112,6 +112,7 @@ from igraph.community import (
     _community_walktrap,
     _k_core,
     _community_leiden,
+    _community_leiden_overlapping,
     _modularity,
 )
 from igraph.clustering import (
@@ -661,6 +662,7 @@ class Graph(GraphBase):
     community_walktrap = _community_walktrap
     k_core = _k_core
     community_leiden = _community_leiden
+    community_leiden_overlapping = _community_leiden_overlapping
     modularity = _modularity
 
     #############################################
@@ -1103,6 +1105,7 @@ del (
     _community_walktrap,
     _k_core,
     _community_leiden,
+    _community_leiden_overlapping,
     _modularity,
     _graph_plot,
     _operator_method_registry,

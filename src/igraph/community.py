@@ -474,6 +474,65 @@ def _community_leiden(
     )
 
 
+def _community_leiden_overlapping(
+    graph,
+    weights=None,
+    resolution=1.0,
+    n_iterations=-1,
+    initial_cover=None,
+    allow_isolation=True,
+    **kwds,
+):
+    """Detects overlapping communities via the vectorized hedonic game.
+
+    Each vertex independently decides whether to join or leave each community:
+      join  c if deg(v,c) > resolution * N_c
+      leave c if deg(v,c) < resolution * (N_c - 1)
+
+    @param weights: edge weights (sequence, iterable, or edge attribute name).
+    @param resolution: CPM resolution parameter gamma.
+    @param n_iterations: number of iterations (-1 = until convergence).
+    @param initial_cover: initial cover as list of lists of vertex ids.
+      If None, runs standard Leiden first to get the starting partition.
+    @param allow_isolation: if False, a vertex must remain in at least
+      one community (cannot leave all communities).
+    @return: L{VertexCover} with the detected overlapping communities.
+    """
+    from igraph.clustering import VertexCover
+
+    # Resolve edge weights
+    edge_weights = None
+    if weights is not None:
+        if isinstance(weights, str):
+            edge_weights = graph.es[weights]
+        else:
+            edge_weights = list(weights)
+
+    # Build initial cover from non-overlapping Leiden if not provided
+    if initial_cover is None:
+        init = graph.community_leiden(
+            weights=edge_weights,
+            resolution=resolution,
+            n_iterations=-1,
+        )
+        n_comms = max(init.membership) + 1
+        initial_cover = [[] for _ in range(n_comms)]
+        for v, c in enumerate(init.membership):
+            initial_cover[c].append(v)
+
+    # Call C-level function directly via GraphBase
+    cover_lists, quality = GraphBase.community_leiden_overlapping(
+        graph,
+        edge_weights=edge_weights,
+        resolution=resolution,
+        n_iterations=n_iterations,
+        initial_cover=initial_cover,
+        allow_isolation=allow_isolation,
+    )
+
+    return VertexCover(graph, cover_lists)
+
+
 def _modularity(self, membership, weights=None, resolution=1, directed=True):
     """Calculates the modularity score of the graph with respect to a given
     clustering.

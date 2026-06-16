@@ -13695,6 +13695,85 @@ PyObject *igraphmodule_Graph_community_leiden(igraphmodule_GraphObject *self,
   return error ? NULL : Py_BuildValue("Nd", res, (double) quality);
 }
 
+PyObject *igraphmodule_Graph_community_leiden_overlapping(igraphmodule_GraphObject *self,
+        PyObject *args, PyObject *kwds) {
+
+  static char *kwlist[] = {"edge_weights", "resolution", "n_iterations",
+                           "initial_cover", "allow_isolation", NULL};
+
+  PyObject *edge_weights_o = Py_None;
+  PyObject *initial_cover_o = Py_None;
+  PyObject *allow_isolation_o = Py_True;
+  PyObject *res = Py_None;
+
+  int error = 0;
+  Py_ssize_t n_iterations = -1;
+  double resolution = 1.0;
+  igraph_vector_t *edge_weights = NULL;
+  igraph_vector_int_list_t initial_cover, cover;
+  igraph_bool_t has_initial_cover = false;
+  igraph_bool_t allow_isolation = true;
+  igraph_real_t quality = 0.0;
+
+  if (!PyArg_ParseTupleAndKeywords(args, kwds, "|OdnOO", kwlist,
+        &edge_weights_o, &resolution, &n_iterations, &initial_cover_o,
+        &allow_isolation_o))
+    return NULL;
+
+  allow_isolation = PyObject_IsTrue(allow_isolation_o);
+
+  /* Get edge weights */
+  if (igraphmodule_attrib_to_vector_t(edge_weights_o, self, &edge_weights,
+      ATTRIBUTE_TYPE_EDGE)) {
+    igraphmodule_handle_igraph_error();
+    error = -1;
+  }
+
+  /* Convert initial_cover (Python list-of-lists → igraph_vector_int_list_t) */
+  if (!error) {
+    igraph_vector_int_list_init(&initial_cover, 0);
+    if (initial_cover_o != Py_None) {
+      if (igraphmodule_PyObject_to_vector_int_list_t(initial_cover_o, &initial_cover)) {
+        igraph_vector_int_list_destroy(&initial_cover);
+        if (edge_weights) { igraph_vector_destroy(edge_weights); free(edge_weights); }
+        return NULL;
+      }
+      has_initial_cover = true;
+    }
+  }
+
+  /* Allocate output cover */
+  if (!error) {
+    igraph_vector_int_list_init(&cover, 0);
+  }
+
+  /* Call C function */
+  if (!error) {
+    error = igraph_community_leiden_overlapping(
+        &self->g,
+        edge_weights,
+        NULL,
+        (igraph_real_t)resolution,
+        (igraph_integer_t)n_iterations,
+        has_initial_cover ? &initial_cover : NULL,
+        &cover,
+        &quality);
+    if (error) igraphmodule_handle_igraph_error();
+  }
+
+  /* Cleanup inputs */
+  if (edge_weights) { igraph_vector_destroy(edge_weights); free(edge_weights); }
+  igraph_vector_int_list_destroy(&initial_cover);
+
+  /* Convert output cover → Python list-of-lists */
+  if (!error) {
+    res = igraphmodule_vector_int_list_t_to_PyList(&cover);
+  }
+  igraph_vector_int_list_destroy(&cover);
+
+  return error ? NULL : Py_BuildValue("Nd", res, (double)quality);
+}
+
 /**********************************************************************
  * Random walks                                                       *
  **********************************************************************/
@@ -18586,6 +18665,23 @@ struct PyMethodDef igraphmodule_Graph_methods[] = {
    "  but potentially lower quality clustering. If false, the complete\n"
    "  three-phase Leiden algorithm is executed.\n"
    "@return: the community membership vector.\n"
+  },
+  {"community_leiden_overlapping",
+   (PyCFunction) igraphmodule_Graph_community_leiden_overlapping,
+   METH_VARARGS | METH_KEYWORDS,
+   "community_leiden_overlapping(edge_weights=None, resolution=1.0, "
+   "n_iterations=-1, initial_cover=None, allow_isolation=True)\n--\n\n"
+   "Finds overlapping community structure using the vectorized hedonic game.\n\n"
+   "Each vertex independently decides to join or leave each community:\n"
+   "  join c  if deg(v,c) > gamma * N_c\n"
+   "  leave c if deg(v,c) < gamma * (N_c - 1)\n\n"
+   "@param edge_weights: edge weights. Can be a sequence, iterable or edge attribute name.\n"
+   "@param resolution: the CPM resolution parameter gamma.\n"
+   "@param n_iterations: number of iterations (-1 = until convergence).\n"
+   "@param initial_cover: initial cover as a list of lists of vertex ids.\n"
+   "  If None, starts from the singleton cover.\n"
+   "@param allow_isolation: if False, a vertex must remain in at least one community.\n"
+   "@return: (cover, quality) where cover is a list of lists of vertex ids.\n"
   },
   {"community_walktrap",
    (PyCFunction) igraphmodule_Graph_community_walktrap,
